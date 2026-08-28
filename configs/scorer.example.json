@@ -1,0 +1,6 @@
+{
+  "scorer_id": "replace-with-your-render-reward",
+  "normalization_policy": "return a finite score in [0, 1]",
+  "renderer": "implemented by the external reward worker",
+  "notes": "This release does not ship benchmark references, renderer weights, or a private scorer."
+}

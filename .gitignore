@@ -1,0 +1,50 @@
+# Python caches and local build products
+__pycache__/
+*.py[codz]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Editors and local task metadata
+.DS_Store
+.idea/
+.vscode/
+.codex/
+.env
+.env.*
+*.key
+secrets/
+!configs/*.example.env
+
+# Checkpoints, datasets, generated artifacts, and logs are never source
+# release material.  Keep them outside the repository or under these paths.
+checkpoints/
+models/
+data/
+datasets/
+outputs/
+renders/
+logs/
+results/
+_review/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.tar
+*.tar.gz
+
+# Local documentation/build output
+site/
+docs/_build/
