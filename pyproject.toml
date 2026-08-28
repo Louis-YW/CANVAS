@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "canvas-svg"
+version = "0.1.0"
+description = "CANVAS parser-aligned, render-aware stroke-wise adaptive sampling"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "CANVAS contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7.4"]
+inference = [
+  "torch>=2.1",
+  "transformers>=4.40",
+  "vllm>=0.6",
+]
+
+[project.scripts]
+canvas-h1 = "canvas.h1_runner:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
