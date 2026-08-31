@@ -2,9 +2,9 @@
 """Reference H1 runner for parser-aligned, stroke-wise AAA.
 
 The runner starts from the caption/SVG prefix and commits exactly one sampled
-parser-complete Path (or legal terminal block) at each boundary.  It never
-generates a pool of complete SVGs, never reads test GT, and never uses a source
-SVG, source fallback, or post-generation SVG content edit.
+parser-complete Path (or legal terminal block) at each boundary. It scores only
+the supplied caption and generated SVG, never a sample-specific reference or
+label.
 """
 
 from __future__ import annotations
@@ -72,16 +72,12 @@ REWARD_RESPONSE_PREFIX = "STRICT_AAA_REWARD_RESPONSE\t"
 
 
 def future_horizon_spec(args: argparse.Namespace | None = None) -> dict[str, Any]:
-    """Return the public method's fixed one-stroke (H1) horizon.
-
-    Longer horizons and rollout-to-EOS are experimental ablations and are
-    intentionally not exposed by the public runner.
-    """
+    """Return the method's fixed one-stroke (H1) horizon."""
     if args is not None:
         requested = getattr(args, "future_horizon_strokes", None)
         legacy = getattr(args, "future_horizon", None)
         if requested not in (None, 1) or legacy not in (None, 1):
-            raise ValueError("the public runner exposes H1 only")
+            raise ValueError("the runner supports H1 only")
         if bool(getattr(args, "future_rollout_to_eos", False)):
             raise ValueError("rollout-to-EOS is not part of the public H1 runner")
     return {
@@ -96,7 +92,7 @@ def normalize_future_horizon_args(args: argparse.Namespace) -> dict[str, Any]:
     spec = future_horizon_spec(args)
     args.future_horizon_strokes = spec["future_horizon_strokes"]
     args.future_rollout_to_eos = spec["future_rollout_to_eos"]
-    # The hidden legacy flag is input-only; clear it after normalization so
+    # The legacy flag is input-only; clear it after normalization so
     # repeated normalization is idempotent.
     args.future_horizon = None
     args.future_horizon_variant = "H1"
@@ -698,6 +694,9 @@ def score_raw_base_logp(
 
 class RewardClient:
     def __init__(self, args: argparse.Namespace):
+        self.worker_request_counter = 0
+        self.worker_input_root = args.output_root / ".reward_inputs"
+        self.worker_input_root.mkdir(parents=True, exist_ok=True)
         self.stderr_handle = (args.output_root / "reward_worker_stderr.log").open(
             "a", encoding="utf-8"
         )
@@ -751,22 +750,39 @@ class RewardClient:
                 {
                     "svg_sha256": svg_hash,
                     "caption": str(item.get("caption", caption)),
-                    "reference_id": item.get("reference_id"),
                 }
             )
             keys.append(key)
             representatives.setdefault(key, item)
-        request = {
-            "op": "score",
-            "request_id": request_id,
-            "caption": caption,
-            "items": list(representatives.values()),
-        }
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
-        self.process.stdin.flush()
-        response = self._read(REWARD_RESPONSE_PREFIX)
-        if response.get("request_id") != request_id or response.get("error"):
+
+        worker_request_id = f"request-{self.worker_request_counter:08d}"
+        self.worker_request_counter += 1
+        with tempfile.TemporaryDirectory(
+            prefix=f"{worker_request_id}-", dir=self.worker_input_root
+        ) as staging_directory:
+            staging_root = Path(staging_directory)
+            worker_items = []
+            for ordinal, item in enumerate(representatives.values()):
+                staged_path = staging_root / f"candidate-{ordinal:04d}.svg"
+                shutil.copyfile(Path(str(item["svg_path"])), staged_path)
+                worker_items.append(
+                    {
+                        "candidate_index": int(item["candidate_index"]),
+                        "output_id": f"candidate-{ordinal}",
+                        "svg_path": str(staged_path),
+                    }
+                )
+            request = {
+                "op": "score",
+                "request_id": worker_request_id,
+                "caption": caption,
+                "items": worker_items,
+            }
+            assert self.process.stdin is not None
+            self.process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
+            self.process.stdin.flush()
+            response = self._read(REWARD_RESPONSE_PREFIX)
+        if response.get("request_id") != worker_request_id or response.get("error"):
             raise RuntimeError(f"reward worker request failed: {response}")
         row_by_key = {}
         representative_by_index = {
@@ -790,6 +806,7 @@ class RewardClient:
         response["items_requested"] = len(ordered)
         response["unique_render_scorer_items"] = len(representatives)
         response["within_request_cache_hits"] = len(ordered) - len(representatives)
+        response["request_id"] = request_id
         return response
 
     def close(self) -> None:
@@ -801,6 +818,10 @@ class RewardClient:
             except Exception:
                 self.process.terminate()
         self.stderr_handle.close()
+        try:
+            self.worker_input_root.rmdir()
+        except OSError:
+            pass
 
 
 def materialize_svg(
@@ -832,7 +853,6 @@ def write_and_score_svgs(
     reward: RewardClient,
     request_id: str,
     caption: str,
-    reference_id: str,
     svgs: Sequence[tuple[int, str, Path]],
 ) -> dict[int, dict[str, Any]]:
     items = []
@@ -841,8 +861,7 @@ def write_and_score_svgs(
         items.append(
             {
                 "candidate_index": int(identity),
-                "output_id": f"{request_id}-{identity}",
-                "reference_id": reference_id,
+                "output_id": f"candidate-{identity}",
                 "svg_path": str(path),
             }
         )
@@ -1025,7 +1044,6 @@ def collect_candidates(
                 reward=reward,
                 request_id=f"{sample_id}-stroke-{stroke_index}-support-{support_round}",
                 caption=caption,
-                reference_id=sample_id,
                 svgs=svg_rows,
             )
             if svg_rows
@@ -1361,7 +1379,6 @@ def run_future_rollouts(
             reward=reward,
             request_id=f"{sample_id}-stroke-{stroke_index}-{phase}-future",
             caption=caption,
-            reference_id=sample_id,
             svgs=render_items,
         )
         for identity, cell in render_cells.items():
@@ -1489,7 +1506,6 @@ def score_empty_prefix(
         reward=reward,
         request_id=f"{sample_id}-empty-prefix",
         caption=caption,
-        reference_id=sample_id,
         svgs=[(0, svg, sample_root / "prefix_renders" / "stroke_0000_empty.svg")],
     )
     row = rows[0]
@@ -1853,7 +1869,7 @@ def process_sample(
                 "fresh": fresh_seconds,
                 "stroke_total": time.perf_counter() - step_started,
             },
-            "uses_test_gt": False,
+            "uses_sample_reference": False,
             "uses_source_svg": False,
             "uses_complete_svg_candidate_pool": False,
             "uses_postprocessing": False,
@@ -1892,7 +1908,7 @@ def process_sample(
         "svg_path": str((sample_root / "final.svg").resolve()),
         "raw_path": str((sample_root / "final_raw.txt").resolve()),
         "first_successful_h1_output": True,
-        "uses_test_gt": False,
+        "uses_sample_reference": False,
         "uses_source_svg": False,
         "uses_complete_svg_candidate_pool": False,
         "uses_postprocessing": False,
@@ -1976,7 +1992,7 @@ def gpu_receipt(physical_gpu: int) -> dict[str, Any]:
 
 
 def build_config(args: argparse.Namespace, model_audit: dict[str, Any]) -> dict[str, Any]:
-    """Build a portable H1 configuration without experiment-only metadata."""
+    """Build a portable H1 configuration."""
     scorer = json.loads(args.scorer_config.read_text(encoding="utf-8"))
     candidate_route = proposal_parameters(args, 0)
     future_route = future_proposal_parameters(args)
@@ -2046,7 +2062,7 @@ def build_config(args: argparse.Namespace, model_audit: dict[str, Any]) -> dict[
         ],
         "selection": "categorical random commit, never argmax",
         "rng": "independent event seeds plus a recorded categorical draw",
-        "uses_test_gt": False,
+        "uses_sample_reference": False,
         "uses_source_svg": False,
         "uses_complete_svg_candidate_pool": False,
         "uses_postprocessing": False,

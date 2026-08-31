@@ -15,7 +15,7 @@ under the terms supplied by its upstream authors.
 * **Transformers** — optional tokenizer/model-loading dependency:
   <https://github.com/huggingface/transformers>.
 
-Any renderer, CLIP/HPS model, benchmark reference asset, or scorer used with
+Any renderer, CLIP/HPS model, reference asset, or scorer used with
 the external reward-worker protocol is a separate component. Its license,
 model-card terms, and dataset terms remain the responsibility of the user who
 supplies it. The root `LICENSE` applies only to original CANVAS code in this

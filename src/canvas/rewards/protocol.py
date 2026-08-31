@@ -1,8 +1,7 @@
 """JSON-lines protocol used by the H1 runner's external reward worker.
 
-The renderer and semantic scorer are intentionally kept outside this release:
-they are benchmark- and model-specific components.  A worker can import these
-constants and helpers, or implement the same wire format directly.
+The renderer and semantic scorer are application-supplied components. A worker
+can import these constants and helpers, or implement the same wire format.
 """
 
 from __future__ import annotations

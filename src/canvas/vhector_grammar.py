@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Incremental no-GT DFA logits mask for vHector's symbolic SVG vocabulary.
+"""Incremental DFA logits mask for vHector's symbolic SVG vocabulary.
 
 The processor blocks only tokens that are impossible under the checkpoint's
-fixed style/path serialization.  It does not inspect rendered images, test GT,
-or quality metrics.  In particular it enforces style-field order, command
-parameter separators/counts, binary SVG arc flags, and balanced path/SVG
+fixed style/path serialization. It does not inspect rendered images, sample
+references, or quality metrics. In particular it enforces style-field order,
+command parameter separators/counts, binary SVG arc flags, and balanced path/SVG
 boundaries while leaving ordinary numeric token probabilities unchanged.
 """
 
@@ -431,7 +431,7 @@ class VhectorSvgGrammarLogitsProcessor:
                 else None
             ),
             "constraint": self.constraint(),
-            "uses_test_gt": False,
+            "uses_sample_reference": False,
             "uses_quality_metric": False,
             "terminal_logit_bias": float(self.terminal_logit_bias),
         }

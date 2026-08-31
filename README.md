@@ -1,24 +1,18 @@
 # CANVAS
 
-This repository is the public code release for **CANVAS**, a render-aware,
-parser-aligned, stroke-wise adaptive sampler for text-to-SVG generation. It
-contains the main H1 configuration described in the paper: one parser-complete
-future stroke, pilot/fresh separation, influence- and cost-aware allocation,
-importance correction, leading ratio-bias correction, categorical commits, and
-defensive positive-mass fallbacks.
-
-The release is intentionally limited to the method used as **Ours** in the
-main experiment. It does not include horizon or decoding ablations, competing
-baselines, benchmark data, generated outputs, checkpoints, renderer weights,
-or private evaluation scripts.
+**CANVAS** is a render-aware, parser-aligned, stroke-wise adaptive sampler for
+text-to-SVG generation. This repository contains the H1 configuration described
+in the paper: one parser-complete future stroke, pilot/fresh separation,
+influence- and cost-aware allocation, importance correction, leading ratio-bias
+correction, categorical commits, and defensive positive-mass fallbacks.
 
 ## Contents
 
 * `src/canvas/core.py` — model-independent parser-first-hit validation,
   log-space probability calculations, adaptive allocation, ratio correction,
   fallbacks, and the independent event-seed ledger.
-* `src/canvas/vhector_grammar.py` — an incremental no-ground-truth DFA logits
-  processor for the vHector SVG token vocabulary.
+* `src/canvas/vhector_grammar.py` — an incremental DFA logits processor for the
+  vHector SVG token vocabulary.
 * `src/canvas/adapters/vhector.py` — a thin, path-configurable adapter. The
   upstream vHector checkout is not copied into this repository.
 * `src/canvas/h1_runner.py` and `scripts/h1_runner.py` — batched vLLM H1
@@ -66,8 +60,8 @@ You must supply, separately and under their own terms:
    `docs/reward_worker_protocol.md`.
 
 The reward worker must return a finite `bounded_score` in `[0, 1]` for each
-renderable SVG. Benchmark references and evaluator/model weights stay outside
-this code release by design.
+renderable SVG. Scores must be derived only from the supplied caption and SVG;
+the worker must not load sample-specific references or labels.
 
 ## Running H1 inference
 
@@ -91,9 +85,8 @@ processes. `--resume` is enabled by default; every run records its effective
 configuration, source hashes, GPU receipt, event-seed ledger, per-stroke
 receipts, and final JSONL manifest under `--output-root`.
 
-The runner uses a fixed one-stroke future horizon (H1). Longer horizons and
-rollout-to-EOS are deliberately rejected by the public entry point because
-they are ablation configurations, not part of this release.
+The runner uses a fixed one-stroke future horizon (H1) and rejects other horizon
+values.
 
 ## Reproducibility and safety notes
 
@@ -105,9 +98,7 @@ unrenderable hypothetical future receives the configured positive
 `--failure-epsilon` mass and is retained in the audit trail.
 
 Keep checkpoints, datasets, generated SVG/PNG files, logs, credentials, and
-cache directories outside Git. The repository's ignore rules are deliberately
-strict, but a quick manual review is still required before publishing a
-public branch.
+cache directories outside Git.
 
 ## Citation and attribution
 

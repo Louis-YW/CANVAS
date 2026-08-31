@@ -35,7 +35,6 @@ outputs/
 renders/
 logs/
 results/
-_review/
 *.pt
 *.pth
 *.ckpt

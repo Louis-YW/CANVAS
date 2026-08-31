@@ -1,10 +1,13 @@
 # External reward-worker protocol
 
-The H1 runner deliberately launches the renderer and semantic reward in a
-separate process. This keeps model decoding, rendering, and benchmark-specific
-evaluation independently replaceable. The worker communicates over UTF-8
-JSON-lines on standard input/output; diagnostic text belongs on standard
-error.
+The H1 runner launches the renderer and semantic reward in a separate process
+so model decoding, rendering, and scoring remain independently replaceable.
+The worker communicates over UTF-8 JSON-lines on standard input/output;
+diagnostic text belongs on standard error.
+
+The worker must derive scores only from the request's caption and candidate
+SVG. It must not use request identifiers to look up sample-specific references,
+ground-truth assets, labels, or cached benchmark scores.
 
 ## Startup
 
@@ -28,14 +31,13 @@ Each request is one JSON object on standard input:
 ```json
 {
   "op": "score",
-  "request_id": "sample-0000-stroke-0",
+  "request_id": "request-00000000",
   "caption": "a simple red square",
   "items": [
     {
       "candidate_index": 0,
-      "output_id": "sample-0000-stroke-0-0",
-      "reference_id": "sample-0000",
-      "svg_path": "/path/to/generated.svg"
+      "output_id": "candidate-0",
+      "svg_path": "/temporary/request/candidate-0.svg"
     }
   ]
 }
@@ -48,7 +50,7 @@ The worker must answer with one line beginning with
 ```json
 {
   "candidate_index": 0,
-  "output_id": "sample-0000-stroke-0-0",
+  "output_id": "candidate-0",
   "render_ok": true,
   "bounded_score": 0.73
 }
@@ -72,5 +74,5 @@ The worker should flush and exit cleanly. It should never print credentials,
 model paths containing secrets, or binary data to standard output.
 
 The repository includes the protocol constants and score validator in
-`canvas.rewards.protocol`; it does not include a benchmark renderer, reference
-images, evaluator weights, or a private scoring implementation.
+`canvas.rewards.protocol`. Applications provide their own renderer and scoring
+implementation.
